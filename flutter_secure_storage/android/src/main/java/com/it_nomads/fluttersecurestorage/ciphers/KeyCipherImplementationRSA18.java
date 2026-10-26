@@ -118,26 +118,44 @@ class KeyCipherImplementationRSA18 implements KeyCipher {
         return null;
     }
 
+    /** What {@link #createRSAKeysIfNeeded} does with what the alias holds. */
+    enum KeyPairAction { KEEP, REPLACE, CREATE }
+
+    /**
+     * Only the private key decides. A pair with a private key is kept even when
+     * {@code getCertificate} returns null: keystore2 answers null for any Keystore error
+     * there, not only for a missing entry, and generating under the alias destroys the
+     * pair and with it every key it wrapped. Unwrapping needs only the private key, and
+     * {@link #wrap} reports a missing certificate on its own.
+     */
+    static KeyPairAction keyPairAction(Key existingKey) {
+        if (existingKey instanceof PrivateKey) {
+            return KeyPairAction.KEEP;
+        }
+        // KeyCipherImplementationAES23 uses this exact same alias, so a sibling instance's
+        // SecretKey can end up here.
+        if (existingKey != null) {
+            return KeyPairAction.REPLACE;
+        }
+        return KeyPairAction.CREATE;
+    }
+
     private void createRSAKeysIfNeeded(Context context) throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER_ANDROID);
         ks.load(null);
 
         Key existingKey = ks.getKey(keyAlias, null);
-        if (existingKey != null && !(existingKey instanceof PrivateKey)) {
-            // KeyCipherImplementationAES23 uses this exact same alias, so a sibling instance's
-            // SecretKey can end up here. A SecretKey has no certificate, so the null-cert check
-            // below would otherwise treat this as "no key yet" and regenerate over it, destroying
-            // the sibling's key. Replace it explicitly instead, with a clear log line.
-            Log.w(TAG, "Alias " + keyAlias + " holds a " + existingKey.getClass().getSimpleName()
-                    + ", not a PrivateKey, replacing it with a fresh RSA key pair");
-            ks.deleteEntry(keyAlias);
-            createKeys(context);
-            return;
-        }
-
-        Certificate cert = ks.getCertificate(keyAlias);
-        if (existingKey == null || cert == null) {
-            createKeys(context);
+        switch (keyPairAction(existingKey)) {
+            case KEEP:
+                return;
+            case REPLACE:
+                Log.w(TAG, "Alias " + keyAlias + " holds a " + existingKey.getClass().getSimpleName()
+                        + ", not a PrivateKey, replacing it with a fresh RSA key pair");
+                ks.deleteEntry(keyAlias);
+                createKeys(context);
+                return;
+            case CREATE:
+                createKeys(context);
         }
     }
 
