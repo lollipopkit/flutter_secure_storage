@@ -375,7 +375,14 @@ public final class EncryptedSharedPreferences implements SharedPreferences {
         Map<String, ? super Object> allEntries = new HashMap<>();
         for (Map.Entry<String, ?> entry : mSharedPreferences.getAll().entrySet()) {
             if (!isReservedKey(entry.getKey())) {
-                String decryptedKey = decryptKey(entry.getKey());
+                String decryptedKey;
+                try {
+                    decryptedKey = decryptKey(entry.getKey());
+                } catch (SecurityException | IllegalArgumentException e) {
+                    // Not a name this keyset wrote: the file is shared with the
+                    // custom cipher storage, whose entries sit beside these.
+                    continue;
+                }
                 allEntries.put(decryptedKey,
                         getDecryptedObject(decryptedKey));
             }

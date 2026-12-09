@@ -258,6 +258,10 @@ public class FlutterSecureStorage {
                         return;
                     }
 
+                    // Nothing to migrate now means nothing ever will: only
+                    // v9.2.4 and earlier wrote there. Without the marker every
+                    // start would open EncryptedSharedPreferences again.
+                    setEncryptedPrefsMigrated(configSource);
                     // Fall through to use custom ciphers
                 }
             } catch (Exception e) {
@@ -1652,11 +1656,11 @@ public class FlutterSecureStorage {
                         if (hasDataInEncryptedSharedPreferences(encryptedPreferences)) {
                             Log.i(TAG, "Found ESP data - migrating to custom cipher storage...");
                             migrateFromEncryptedSharedPreferences(encryptedPreferences, dataSource, currentCipher);
-                            setEncryptedPrefsMigrated(configSource);
                             Log.i(TAG, "ESP migration completed successfully");
                         } else {
                             Log.d(TAG, "No ESP data found");
                         }
+                        setEncryptedPrefsMigrated(configSource);
                     } catch (Exception espError) {
                         Log.w(TAG, "ESP migration failed or ESP not available: " + espError.getMessage());
                     }
